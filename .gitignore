@@ -1,0 +1,63 @@
+# Built application files
+*.apk
+*.aar
+*.ap_
+*.aab
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+build/
+
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (sdk.dir is not checked in)
+local.properties
+
+# Proguard events logs
+proguard/
+*.pro
+!proguard-rules.pro
+
+# Log Files
+*.log
+
+# Android Studio Navigation editor temp files
+.navigation/
+
+# Android Studio captures folder
+captures/
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deployment.xml
+terminal.xml
+o
+# Keystore files
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
+
+# External native build folder
+.cxx/
+.externalNativeBuild/
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# OS specific
+.DS_Store
+Thumbs.db
