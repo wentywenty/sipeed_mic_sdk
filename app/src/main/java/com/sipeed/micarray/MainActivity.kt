@@ -39,9 +39,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MA-USB8"
-        // MA-USB8 VID: 0x359F = 13727
+        // MA-USB8 VID: 0x359F = 13727, PID: 0x3400 = 13312
         private const val TARGET_VENDOR_ID = 13727
-        private const val ACTION_USB_PERMISSION = "com.sipeed.micarray.USB_PERMISSION"
+        private const val TARGET_PRODUCT_ID = 13312
+        private const val ACTION_USB_PERMISSION = "USB_PERMISSION"
     }
 
     private lateinit var usbManager: UsbManager
@@ -59,8 +60,12 @@ class MainActivity : ComponentActivity() {
 
     private val usbPermissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            Log.d(TAG, "=== USB Permission Receiver triggered ===")
             val action = intent.action
+            Log.d(TAG, "Received action: $action")
+            
             if (ACTION_USB_PERMISSION == action) {
+                Log.d(TAG, "Processing USB_PERMISSION action")
                 synchronized(this) {
                     val device: UsbDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
@@ -68,18 +73,28 @@ class MainActivity : ComponentActivity() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
                     }
+                    
+                    Log.d(TAG, "Device from intent: $device")
+                    val permissionGranted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    Log.d(TAG, "Permission granted: $permissionGranted")
 
-                    if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                    if (permissionGranted) {
                         device?.let {
-                            if (it.vendorId == TARGET_VENDOR_ID) {
+                            Log.d(TAG, "Checking device VID/PID: VID=${it.vendorId}, PID=${it.productId}")
+                            if (it.vendorId == TARGET_VENDOR_ID && it.productId == TARGET_PRODUCT_ID) {
+                                Log.d(TAG, "Device matches target, opening...")
                                 openDevice(it)
+                            } else {
+                                Log.w(TAG, "Device VID/PID mismatch")
                             }
                         }
                     } else {
                         appendLog("权限被拒绝: ${device?.deviceName}")
+                        Log.w(TAG, "Permission denied for device: ${device?.deviceName}")
                     }
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED == action) {
+                Log.d(TAG, "Processing USB_DEVICE_DETACHED action")
                 val device: UsbDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
                 } else {
@@ -88,9 +103,11 @@ class MainActivity : ComponentActivity() {
                 }
                 
                 device?.let {
+                    Log.d(TAG, "Detached device: $it, current device: $usbDevice")
                     if (it == usbDevice) {
                         closeConnection()
                         appendLog("设备已断开")
+                        Log.d(TAG, "Current device detached")
                     }
                 }
             }
@@ -100,8 +117,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        Log.d(TAG, "=== MainActivity onCreate ===")
         usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
         registerUsbReceiver()
+        Log.d(TAG, "USB Manager initialized")
 
         setContent {
             MaterialTheme {
@@ -113,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        Log.d(TAG, "UI Content set")
     }
 
     @Composable
@@ -148,7 +168,10 @@ class MainActivity : ComponentActivity() {
 
             // Connect Button
             Button(
-                onClick = { handleConnectClick() },
+                onClick = { 
+                    Log.d(TAG, "=== Connect Button Clicked ===")
+                    handleConnectClick() 
+                },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Connect Device")
@@ -260,25 +283,50 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleConnectClick() {
+        Log.d(TAG, "=== handleConnectClick started ===")
         if (usbConnection != null) {
             appendLog("设备已连接")
+            Log.d(TAG, "Device already connected")
             return
         }
 
+        Log.d(TAG, "Getting USB device list...")
         val deviceList = usbManager.deviceList
-        val targetDevice = deviceList.values.find { it.vendorId == TARGET_VENDOR_ID }
+        appendLog("检测到 ${deviceList.size} 个USB设备:")
+        Log.d(TAG, "Found ${deviceList.size} USB devices")
+        deviceList.values.forEach { device ->
+            val logMsg = "设备: VID=0x${device.vendorId.toString(16)} (${device.vendorId}), PID=0x${device.productId.toString(16)} (${device.productId})"
+            appendLog(logMsg)
+            Log.d(TAG, logMsg)
+        }
+        
+        val targetDevice = deviceList.values.find { it.vendorId == TARGET_VENDOR_ID && it.productId == TARGET_PRODUCT_ID }
 
         if (targetDevice == null) {
-            appendLog("错误: 未检测到 MA-USB8 设备")
+            val errorMsg = "错误: 未检测到 MA-USB8 设备 (VID=${TARGET_VENDOR_ID}, PID=${TARGET_PRODUCT_ID})"
+            appendLog(errorMsg)
+            Log.e(TAG, errorMsg)
             Toast.makeText(this, "未找到设备", Toast.LENGTH_SHORT).show()
             return
         }
 
+        Log.d(TAG, "Target device found: ${targetDevice.deviceName}")
+        appendLog("找到目标设备: ${targetDevice.deviceName}")
         usbDevice = targetDevice
-        requestUsbPermission(targetDevice)
+        
+        // 检查是否已有权限
+        if (usbManager.hasPermission(targetDevice)) {
+            Log.d(TAG, "Device already has permission, opening directly...")
+            appendLog("设备已有权限，直接连接...")
+            openDevice(targetDevice)
+        } else {
+            Log.d(TAG, "Device needs permission, requesting...")
+            requestUsbPermission(targetDevice)
+        }
     }
 
     private fun requestUsbPermission(device: UsbDevice) {
+        Log.d(TAG, "=== requestUsbPermission for device: ${device.deviceName} ===")
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_IMMUTABLE
         } else {
@@ -287,8 +335,11 @@ class MainActivity : ComponentActivity() {
         val permissionIntent = PendingIntent.getBroadcast(
             this, 0, Intent(ACTION_USB_PERMISSION), flags
         )
+        Log.d(TAG, "PendingIntent created with flags: $flags")
+        Log.d(TAG, "Requesting permission with usbManager.requestPermission...")
         usbManager.requestPermission(device, permissionIntent)
         appendLog("正在申请权限...")
+        Log.d(TAG, "Permission request sent")
     }
 
     private fun openDevice(device: UsbDevice) {

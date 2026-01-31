@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- MA-USB8 VID: 0x359F (Sipeed) -->
-    <usb-device vendor-id="13727" /> <!-- 13727 = 0x359F -->
+    <!-- MA-USB8 VID: 0x359F (Sipeed), PID: 0x3400 -->
+    <usb-device vendor-id="13727" product-id="13312" /> <!-- 13727 = 0x359F, 13312 = 0x3400 -->
 </resources>
